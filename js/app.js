@@ -177,6 +177,7 @@
     $$('.helpToc a').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); openHelp(a.getAttribute('href').slice(1)); }));
     $('#zoom').addEventListener('change', applyZoom);
     $('#btnOpen').addEventListener('click', () => $('#fileInput').click());
+    $('#btnOpen2').addEventListener('click', () => $('#fileInput').click());
   }
 
   /* ---------------------------------------------------------------- */
@@ -226,7 +227,7 @@
 
   function updateDataCount() {
     const n = state.model ? state.model.outcomes.filter((o) => o && o.status !== 'no-name').length : 0;
-    $('#dataCount').textContent = n ? String(n) : '';
+    $('#dataCount').textContent = n ? `(${n})` : '';
   }
 
   function renderDataTable() {
@@ -255,7 +256,7 @@
     const tbl = document.createElement('table');
     const hr = tbl.createTHead().insertRow();
     const th = (txt, cls, tip) => { const c = document.createElement('th'); c.textContent = txt; if (cls) c.className = cls; if (tip) c.title = tip; hr.appendChild(c); };
-    th('Status'); th('Workstream'); th('Activity', 'mapped', `Column: ${m.name || '(none)'}`); th('Start', 'derived', 'Start date as read by the app'); th('End', 'derived', 'End date as read by the app');
+    th('Shown as', '', 'What happened to this row'); th('Workstream'); th('Activity', 'mapped', `Column: ${m.name || '(none)'}`); th('Start', 'derived', 'Start date as read by the app'); th('End', 'derived', 'End date as read by the app');
     rawCols.forEach((c) => th(c, mapped.has(c) ? 'mapped' : '', mapped.has(c) ? 'Used for the chart' : 'Not used for the chart'));
     const body = tbl.createTBody();
     const LIMIT = 2000;
@@ -587,7 +588,7 @@
       `File type: ${(state.fileName.split('.').pop() || '').toLowerCase()} · sheets: ${state.sheets.length} · using "${sheet.name}" (${sheet.rows.length} rows)`,
       `Format: ${state.detectedAdapter} · groups found: ${t.meta.groupsDetected ? 'yes' : 'no'} · data rows: ${t.rows.length} (${s.subitems} subitems)`,
       `Columns: ${t.columns.join(' | ') || '(none found)'}`,
-      `Mapping: ${RM.mapping.ROLES.map((r) => `${ROLE_LABELS[r]}=${m[r] || '—'}`).join(', ')}`,
+      `Mapping: ${RM.mapping.ROLES.map((r) => `${ROLE_LABELS[r]}=${m[r] || 'none'}`).join(', ')}`,
     ];
     ['timeline', 'start', 'end', 'date'].forEach((role) => {
       const col = m[role];
@@ -615,7 +616,7 @@
     const det = RM.adapters.get(state.detectedAdapter);
     const auto = document.createElement('option');
     auto.value = 'auto';
-    auto.textContent = `Auto-detect (${det ? det.label : '—'})`;
+    auto.textContent = det ? `Automatic (${det.label})` : 'Automatic';
     sel.appendChild(auto);
     RM.adapters.all().forEach((a) => { const o = document.createElement('option'); o.value = a.id; o.textContent = a.label; sel.appendChild(o); });
     sel.value = state.adapterId;
@@ -651,7 +652,7 @@
       parts.push(`${s.subitems} subitems: ${s.subitemsShown} shown${s.subitemsHidden ? `, ${s.subitemsHidden} hidden (see Subitems below)` : ''}`);
     }
     if (s.rollups) parts.push(`${s.rollups} undated item${s.rollups > 1 ? 's' : ''} drawn as a summary of ${s.rollups > 1 ? 'their' : 'its'} subitems`);
-    if (state.model.minDay !== null) parts.push(`${U.formatDay(state.model.minDay)} → ${U.formatDay(state.model.maxDay)}`);
+    if (state.model.minDay !== null) parts.push(`${U.formatDay(state.model.minDay)} to ${U.formatDay(state.model.maxDay)}`);
     info.innerHTML = parts.join('<br>');
   }
 
@@ -714,7 +715,7 @@
       const r = final();
       try {
         await RM.exporter.copyPNG(r.svg, r.width, r.height, +$('#pngScale').value);
-        toast('Copied — paste into PowerPoint');
+        toast('Copied. Paste into PowerPoint.');
       } catch (e) { toast('Copy failed: ' + e.message + '. Use Export PNG instead.', 5000); }
     });
   }

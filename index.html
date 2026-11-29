@@ -10,11 +10,7 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
-      <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="3" width="12" height="4" rx="2" fill="#1F4E79"/><rect x="6" y="9" width="14" height="4" rx="2" fill="#2A9D8F"/><rect x="3" y="15" width="9" height="4" rx="2" fill="#6A4C93"/></svg>
-      <span>Roadmap Studio</span>
-      <span class="badge" title="Files are parsed in your browser. This page blocks all network requests.">Processed locally · nothing uploaded</span>
-    </div>
+    <div class="brand">Roadmap Studio</div>
     <button id="btnOpen" class="openBtn" title="Open a monday.com Excel or CSV export (you can also drag it onto the page)">Open file…</button>
     <div class="presets" id="presetBar" role="group" aria-label="Preset"></div>
     <div class="exports">
@@ -47,7 +43,8 @@
           <strong>Drop a monday.com export</strong>
           <span>or <u>choose a file</u> (.xlsx, .xls, .csv)</span>
         </div>
-        <button id="btnSample" class="link">Try with sample data</button>
+        <p class="hint privacy">Files are read in this browser and are not uploaded.</p>
+        <button id="btnSample" class="link">Load sample data</button>
         <div id="fileInfo" class="info" hidden></div>
         <div id="dataControls" hidden>
           <label>Sheet <select id="sheetSelect"></select></label>
@@ -68,7 +65,7 @@
               <option value="never">Hide</option>
             </select>
           </label>
-          <button class="secondary wide" data-goto-tab="data">View loaded data →</button>
+          <button class="secondary wide" data-goto-tab="data">View loaded data</button>
         </div>
       </details>
       </div>
@@ -243,15 +240,13 @@
       <div class="canvasWrap" id="canvasWrap">
         <div id="empty" class="empty">
           <div class="emptyCard">
-            <h2>Turn a monday.com export into a presentation-ready roadmap</h2>
-            <ol>
-              <li>In monday.com, open your board or Gantt view and choose <em>Export to Excel</em> (or CSV).</li>
-              <li>Drop the file anywhere on this page.</li>
-              <li>Pick a preset, fine-tune, and export PNG or SVG.</li>
-            </ol>
-            <p class="hint">Your file is read in this browser tab only. The page blocks all network access.</p>
-            <button id="btnSample2" class="primary">Try with sample data</button>
-            <button class="link" data-goto-tab="help">How it works</button>
+            <h2>No file loaded</h2>
+            <p>Export your board or Gantt view from monday.com (Export to Excel, or CSV), then open the file here or drag it onto this page.</p>
+            <div class="actions">
+              <button id="btnOpen2" class="primary">Open file…</button>
+              <button id="btnSample2">Load sample data</button>
+              <button class="link" data-goto-tab="help">Help</button>
+            </div>
           </div>
         </div>
         <div id="diag" class="empty" hidden>
@@ -269,7 +264,7 @@
       </section>
 
       <section class="tabPane" data-tabpane="data" hidden>
-        <div id="dataEmpty" class="emptyCard slim"><h2>No data loaded yet</h2><p>Open a monday.com export (or try the sample data) and every row will be listed here, with what happened to it.</p></div>
+        <div id="dataEmpty" class="emptyCard slim"><h2>No file loaded</h2><p>Once a file is open, every row is listed here with what happened to it.</p></div>
         <div id="dataView" hidden>
           <div class="toolbar">
             <input type="search" id="dataSearch" placeholder="Search rows…" aria-label="Search rows">
@@ -285,7 +280,7 @@
             <label class="inline check"><input type="checkbox" id="dataAllCols"> All columns</label>
             <span id="dataSummary" class="status"></span>
           </div>
-          <p class="hint">Highlighted columns are the ones mapped to the chart (change them under Data setup → Column mapping). Start and End show the dates as the app read them.</p>
+          <p class="hint">Shaded columns are used for the chart (change them under Data setup, Column mapping). Start and End are the dates as read by the app.</p>
           <div class="dataTableWrap" id="dataTable"></div>
         </div>
       </section>
@@ -311,7 +306,7 @@
           <p>The app reads the file, tries every sheet with every known export format, and keeps whichever plots the most activities. Usually you don't need to change anything here.</p>
           <dl>
             <dt>Open file / drop area</dt><dd>Loads an .xlsx, .xls, .csv or .tsv file. Loading a new file replaces the current one.</dd>
-            <dt>Try with sample data</dt><dd>Loads a built-in example programme so you can explore the controls.</dd>
+            <dt>Load sample data</dt><dd>Loads a built-in example programme so you can explore the controls.</dd>
             <dt>File summary</dt><dd>Shows how many workstreams and items were plotted, how many were skipped and why, and the date span found.</dd>
             <dt>Sheet</dt><dd>Only shown when the file has several sheets. Pick the one holding your board if the automatic choice is wrong.</dd>
             <dt>Format</dt><dd><em>monday.com board / Gantt export</em> understands group titles (which become workstreams), repeated header rows and subitem blocks. <em>Generic table</em> treats the sheet as one plain table with a single header row.</dd>
@@ -333,7 +328,7 @@
           </dl>
 
           <h2 id="help-loaded">Loaded data tab</h2>
-          <p>Lists every row read from your file and what happened to it: <span class="chip plotted">Bar</span> <span class="chip milestone">Milestone</span> <span class="chip summary">Summary</span> are on the roadmap; <span class="chip skipped">No dates</span> <span class="chip skipped">Subitem hidden</span> <span class="chip skipped">Workstream hidden</span> are not. Use the search box and the <em>Show</em> filter to find rows, and tick <em>All columns</em> to see every column from the file.</p>
+          <p>Lists every row read from your file and what happened to it. Rows marked <em>Bar</em>, <em>Milestone</em> or <em>Summary</em> are on the roadmap; <em>No dates</em>, <em>Subitem hidden</em>, <em>Workstream hidden</em> and <em>Outside date range</em> are not. Use the search box and the <em>Show</em> filter to find rows, and tick <em>All columns</em> to see every column from the file.</p>
 
           <h2 id="help-presets">Presets <small>top bar</small></h2>
           <dl>

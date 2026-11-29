@@ -16,7 +16,7 @@ A small, fully local HTML app that turns **monday.com Excel/CSV exports** into c
 4. Drag the file onto the page, or click **Choose a file**.
 5. Pick a preset, adjust the look, then **Export PNG** / **Export SVG** / **Copy**.
 
-You can try it without your own data: click **Try with sample data**, or load one of the files in `samples/`. `samples/Example-Monday.com.xlsx` is a real (anonymised) monday.com export.
+You can try it without your own data: click **Load sample data**, or load one of the files in `samples/`. `samples/Example-Monday.com.xlsx` is a real (anonymised) monday.com export.
 
 ## What it detects automatically
 
