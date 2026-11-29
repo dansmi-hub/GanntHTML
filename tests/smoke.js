@@ -106,6 +106,34 @@ const fs = require('fs');
   console.log('data tab rows:', dataRows, '| chips:', [...new Set(chips)].join(','), '| skipped:', skippedRows, '| search:', searchRows, '| help visible:', helpVisible);
   if (!dataRows || !helpVisible || searchRows !== 1) { console.error('Tab checks failed'); process.exitCode = 1; }
 
+  // Splitting a crowded plan across slides / pages
+  await page.evaluate(() => {
+    const rows = [['Big Board'], []];
+    const ws = ['Finance', 'HR', 'IT', 'Procurement', 'Legal', 'Sales', 'Marketing', 'Operations'];
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const d = (n) => new Date(Date.UTC(2026, 3, 1) + n * 864e5).toISOString().slice(0, 10);
+    ws.forEach((w) => { rows.push([w]); rows.push(['Name', 'Status', 'Timeline']);
+      for (let i = 0; i < 9; i++) { const st = Math.floor(rnd() * 330), len = 10 + Math.floor(rnd() * 120); rows.push([`${w} activity ${i + 1}`, 'Done', `${d(st)} - ${d(st + len)}`]); }
+      rows.push([]); });
+    window.RM.app.loadSheets([{ name: 'S', rows }], 'crowded.xlsx');
+  });
+  await preset('PowerPoint');
+  await page.selectOption('[data-bind="canvas.overflow"]', 'split');
+  await page.waitForTimeout(300);
+  const pptPages = await page.locator('#preview svg').count();
+  const pptWarn = (await page.textContent('#warnings')).trim();
+  await preset('Word portrait'); await page.waitForTimeout(300);
+  const wordPages = await page.locator('#preview svg').count();
+  const [d1] = await Promise.all([page.waitForEvent('download'), page.click('#btnPng')]);
+  await page.waitForTimeout(1500);
+  const printInfo = await page.textContent('#printInfo');
+  console.log('split: PowerPoint pages', pptPages, '| Word portrait pages', wordPages, '| first file', d1.suggestedFilename(), '|', printInfo);
+  if (pptPages < 2 || wordPages < 2 || pptWarn || !/1of\d/.test(d1.suggestedFilename()) || !/pt/.test(printInfo)) { console.error('Split checks failed', pptWarn); process.exitCode = 1; }
+  await preset('PowerPoint');
+  await page.selectOption('[data-bind="canvas.overflow"]', 'shrink');
+  await page.setInputFiles('#fileInput', path.join(root, 'samples', 'flat-list-sample.csv'));
+  await page.waitForFunction(() => window.RM.app.state.fileName.endsWith('.csv'));
+
   // Exports
   const [png] = await Promise.all([page.waitForEvent('download'), page.click('#btnPng')]);
   await png.saveAs(path.join(out, 'export.png'));

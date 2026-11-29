@@ -308,7 +308,9 @@
   function computeLayout(model, style, fs, rowH) {
     const slide = style.canvas.mode === 'slide';
     const family = style.fontFamily;
-    const W = slide ? 1920 : Math.max(800, +style.canvas.width || 1920);
+    // Fixed canvases (slides, document pages) take width x height; auto canvases grow in height
+    const W = Math.max(400, +style.canvas.width || 1920);
+    const CH = Math.max(300, +style.canvas.height || 1080);
     const P = style.canvas.padding;
     const band = style.workstream.style === 'band';
     const bandW = band ? style.workstream.width : 0;
@@ -321,10 +323,10 @@
 
     const showTitle = style.canvas.showTitle && style.canvas.title;
     const titleH = slide
-      ? Math.round(1080 * (style.canvas.titleSpace / 100))
+      ? Math.round(CH * (style.canvas.titleSpace / 100))
       : showTitle ? Math.round(fs * 4.2) : 0;
     const todayLabelH = style.today.show && style.today.label ? Math.round(fs * 1.7) : 0;
-    const yHeader = (slide ? titleH : P + titleH) + todayLabelH;
+    const yHeader = (slide ? Math.max(titleH, Math.round(P * 0.6)) : P + titleH) + todayLabelH;
     const tierH = Math.round(fs * 1.9);
     const headerH = tierH * 2;
     const yBody = yHeader + headerH + Math.round(fs * 0.6);
@@ -338,7 +340,8 @@
     const keyMilestones = [];
     wsList.forEach((ws, i) => {
       if (style.hidden[ws.name]) return;
-      const colour = colourFor(ws.name, model.workstreams.indexOf(ws), style);
+      // Colour index from the full list, so a workstream keeps its colour on every page
+      const colour = colourFor(ws.name, (model.allWorkstreams || model.workstreams).indexOf(ws), style);
       let items = ws.items.filter(inRange).filter((it) => !it.milestone || style.milestones.show);
       if (style.milestones.show && style.milestones.placement === 'top') {
         items.filter((it) => it.milestone).forEach((it) => keyMilestones.push({ ...it, wsColour: colour }));
@@ -374,8 +377,9 @@
     }
     const bodyBottom = blocks.length ? y - style.workstreamGap : yBody + rowH;
     const legendH = style.colours.byStatus ? Math.round(fs * 2.2) : 0;
-    const H = slide ? 1080 : Math.ceil(bodyBottom + legendH + P);
-    const availBottom = slide ? 1080 - Math.max(24, P * 0.7) - legendH : Infinity;
+    const pageNoH = style.__pageLabel ? Math.round(fs * 1.4) : 0;
+    const H = slide ? CH : Math.ceil(bodyBottom + legendH + pageNoH + P);
+    const availBottom = slide ? CH - Math.max(24, P * 0.7) - Math.max(legendH, pageNoH) : Infinity;
 
     return {
       W, H, P, slide, family, fs, rowH, wsFs, band, bandW, x0, x1, xOf, range,
@@ -388,7 +392,8 @@
   }
 
   /** Lay out, auto-fitting to the slide when requested. */
-  function layout(model, style) {
+  function layout(model, style, floorFs) {
+    const minFs = floorFs || 9;
     let fs = style.fontSize, rowH = style.rowHeight;
     let L = computeLayout(model, style, fs, rowH);
     if (!(L.slide && style.canvas.fit) || !L.blocks.length) return L;
@@ -408,8 +413,8 @@
         L = computeLayout(model, style, fs, rowH);
         if (L.overflow <= 0.5) return L;
       } else {
-        if (fs <= 9) { rowH = minRow; L = computeLayout(model, style, fs, rowH); break; }
-        fs = Math.max(9, fs * 0.92);
+        if (fs <= minFs) { rowH = minRow; L = computeLayout(model, style, fs, rowH); break; }
+        fs = Math.max(minFs, fs * 0.92);
         rowH = Math.max(fs * 1.45, Math.min(rowH, ideal));
         L = computeLayout(model, style, fs, rowH);
       }
@@ -429,7 +434,9 @@
 
   function render(model, style, opts) {
     opts = opts || {};
-    const L = layout(model, style);
+    const L = opts.sizes
+      ? computeLayout(model, style, opts.sizes.fontSize, opts.sizes.rowHeight)
+      : layout(model, style);
     const C = style.colours;
     const bg = C.background;
     // Text on the page background: use the chosen colour unless it would be unreadable
@@ -649,7 +656,7 @@
     if (style.colours.byStatus && legend.size) {
       const lfs2 = fs * 0.85;
       let x = L.x1;
-      const y = L.slide ? 1080 - L.legendH * 0.5 - Math.max(12, L.P * 0.35) : L.bodyBottom + L.legendH * 0.6;
+      const y = L.slide ? L.H - L.legendH * 0.5 - Math.max(12, L.P * 0.35) : L.bodyBottom + L.legendH * 0.6;
       const entries = Array.from(legend.entries()).reverse();
       for (const [name, col] of entries) {
         const tw = U.textWidth(name, lfs2, family, 400);
@@ -661,6 +668,12 @@
       }
     }
 
+    // Page number on split output ("1 / 3"), bottom left, clear of the status legend
+    if (style.__pageLabel) {
+      const pfs = Math.max(10, fs * 0.8);
+      out.push(text(L.P, L.H - Math.max(10, L.P * 0.35) - pfs * 0.2, style.__pageLabel, { 'font-size': f1(pfs), fill: muted }));
+    }
+
     out.push('</svg>');
 
     if (L.slide && L.overflow > 1) warnings.push('Content is taller than the slide. Try hiding workstreams, compact packing, or a smaller font.');
@@ -669,5 +682,103 @@
     return { svg: out.join(''), width: W, height: H, layout: { fontSize: L.fs, rowHeight: L.rowH }, warnings };
   }
 
-  RM.render = { render, resolveRange, colourFor, orderedWorkstreams };
+  /* ------------------------------------------------------------------ */
+  /* Splitting across slides / pages                                     */
+  /* ------------------------------------------------------------------ */
+  // How far text may shrink before the content is split instead (fraction of the base size)
+  const SPLIT_MIN_SCALE = 0.85;
+
+  /** Contiguous split of weights into n groups, minimising the heaviest group. */
+  function balance(weights, n) {
+    const k = weights.length;
+    const pre = [0];
+    weights.forEach((w, i) => pre.push(pre[i] + w));
+    const cost = Array.from({ length: n + 1 }, () => new Array(k + 1).fill(Infinity));
+    const cut = Array.from({ length: n + 1 }, () => new Array(k + 1).fill(0));
+    cost[0][0] = 0;
+    for (let g = 1; g <= n; g++) {
+      for (let i = g; i <= k; i++) {
+        for (let j = g - 1; j < i; j++) {
+          const c = Math.max(cost[g - 1][j], pre[i] - pre[j]);
+          if (c < cost[g][i]) { cost[g][i] = c; cut[g][i] = j; }
+        }
+      }
+    }
+    const bounds = [];
+    let i = k;
+    for (let g = n; g >= 1; g--) { const j = cut[g][i]; bounds.unshift([j, i]); i = j; }
+    return bounds;
+  }
+
+  /**
+   * Render one or more pages. With canvas.overflow = 'split', workstreams that
+   * don't fit (fixed canvas: without shrinking text below SPLIT_MIN_SCALE; auto
+   * canvas: within canvas.maxHeight) are spread over several pages that share
+   * the date range, text size and row height so they line up when shown in turn.
+   * Returns { pages: [{svg, width, height}], layout, warnings }.
+   */
+  function renderPages(model, style, opts) {
+    opts = opts || {};
+    const one = (m, st, o) => {
+      const r = render(m, st, Object.assign({}, opts, o));
+      return { pages: [{ svg: r.svg, width: r.width, height: r.height }], layout: r.layout, warnings: r.warnings };
+    };
+    const visible = orderedWorkstreams(model, style).filter((ws) => !style.hidden[ws.name]);
+    const fixed = style.canvas.mode === 'slide';
+    const maxH = +style.canvas.maxHeight || 0;
+    if (style.canvas.overflow !== 'split' || visible.length < 2 || (!fixed && !maxH)) return one(model, style);
+
+    const all = model.allWorkstreams || model.workstreams;
+    const sub = (list) => Object.assign({}, model, { workstreams: list, allWorkstreams: all });
+    // Measure with room for the page number, which the final pages carry
+    const orig = style;
+    if (style.canvas.pageNumbers) style = Object.assign({}, style, { __pageLabel: '1 / 1' });
+    const minFs = style.fontSize * SPLIT_MIN_SCALE;
+    const fits = (list) => {
+      if (fixed) {
+        const st = style.canvas.fit ? style : Object.assign({}, style, { canvas: Object.assign({}, style.canvas, { fit: true }) });
+        const L = layout(sub(list), st, minFs);
+        return L.overflow <= 0.5 && L.fs >= minFs - 0.01;
+      }
+      return computeLayout(sub(list), style, style.fontSize, style.rowHeight).H <= maxH;
+    };
+    if (fits(visible)) return one(model, orig); // fits on one page: no split, no page number
+
+    // Greedy pass gives the page count; then balance by each workstream's natural height
+    let n = 0;
+    { let cur = []; for (const ws of visible) { if (cur.length && !fits(cur.concat(ws))) { n++; cur = [ws]; } else cur.push(ws); } n++; }
+    const weights = visible.map((ws) => {
+      const L = computeLayout(sub([ws]), style, style.fontSize, style.rowHeight);
+      return L.blocks.reduce((t, b) => t + b.h, 0) + style.workstreamGap;
+    });
+    let groups = balance(weights, n).map(([a, b]) => visible.slice(a, b));
+    if (!groups.every(fits)) {
+      // Fall back to the greedy grouping
+      groups = []; let cur = [];
+      for (const ws of visible) { if (cur.length && !fits(cur.concat(ws))) { groups.push(cur); cur = [ws]; } else cur.push(ws); }
+      groups.push(cur);
+    }
+
+    // One text size and row height for every page (the smallest any page needs)
+    let sizes = { fontSize: style.fontSize, rowHeight: style.rowHeight };
+    const warnings = [];
+    if (fixed) {
+      const fitStyle = Object.assign({}, style, { canvas: Object.assign({}, style.canvas, { fit: true }) });
+      const per = groups.map((g) => {
+        let L = layout(sub(g), fitStyle, minFs);
+        if (L.overflow > 0.5) { L = layout(sub(g), fitStyle); warnings.push(`"${g.at(0).name}" is too large for one page on its own, so text was reduced.`); }
+        return L;
+      });
+      sizes = { fontSize: Math.min(...per.map((L) => L.fs)), rowHeight: Math.min(...per.map((L) => L.rowH)) };
+    }
+    const pages = groups.map((g, i) => {
+      const st = style.canvas.pageNumbers ? Object.assign({}, style, { __pageLabel: `${i + 1} / ${groups.length}` }) : style;
+      const r = render(sub(g), st, Object.assign({}, opts, { sizes }));
+      r.warnings.forEach((w) => { if (!warnings.includes(w)) warnings.push(w); });
+      return { svg: r.svg, width: r.width, height: r.height };
+    });
+    return { pages, layout: sizes, warnings };
+  }
+
+  RM.render = { render, renderPages, resolveRange, colourFor, orderedWorkstreams };
 })(window);

@@ -177,7 +177,7 @@ button.wide { width: 100%; margin-top: 12px; }
 .toolbar input[type="search"] { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; min-width: 240px; background: #fff; }
 .toolbar .check { gap: 6px; }
 .preview.zoomed { max-width: none; width: auto; }
-.canvasWrap { overflow: auto; }
+.canvasWrap { overflow-x: auto; flex: 0 0 auto; } /* grows with its pages; the stage scrolls, not this box */
 
 /* Loaded data */
 .dataTableWrap { overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; max-height: calc(100vh - 220px); }
@@ -215,3 +215,9 @@ button.wide { width: 100%; margin-top: 12px; }
 @keyframes flash { from { background: #fef3c7; } to { background: transparent; } }
 .helpDoc h2.flash { animation: flash 1.6s ease-out; }
 @media (max-width: 900px) { .helpDoc dl { grid-template-columns: 1fr; } .helpDoc { padding: 20px; } }
+
+/* Multi-page preview */
+.preview.multi { background: transparent; border: 0; display: flex; flex-direction: column; gap: 16px; }
+.preview.multi .page { margin: 0; background: #fff; border: 1px solid var(--line); border-radius: 2px; }
+.preview.multi figcaption { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.preview.multi figcaption button { padding: 3px 10px; font-size: 12px; }
