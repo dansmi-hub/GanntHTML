@@ -76,11 +76,14 @@
         <summary>Layout <button class="helpLink" data-help="help-layout" title="Help: layout">?</button></summary>
         <label>Canvas
           <select data-bind="canvas.mode">
-            <option value="slide">16:9 slide (1920×1080)</option>
+            <option value="slide">Fixed size (slide or page)</option>
             <option value="auto">Auto height</option>
           </select>
         </label>
-        <label data-show="canvas.mode=auto">Width (px) <input type="number" min="800" max="6000" step="10" data-bind="canvas.width"></label>
+        <div class="row2">
+          <label>Width (px) <input type="number" min="400" max="6000" step="10" data-bind="canvas.width"></label>
+          <label data-show="canvas.mode=slide">Height (px) <input type="number" min="300" max="6000" step="10" data-bind="canvas.height"></label>
+        </div>
         <label data-show="canvas.mode=slide" class="range">Title space <input type="range" min="0" max="30" step="1" data-bind="canvas.titleSpace"><output data-unit="%"></output></label>
         <label data-show="canvas.mode=slide" class="check"><input type="checkbox" data-bind="canvas.fit"> Fit content to slide</label>
         <label data-show="canvas.mode=slide" class="check"><input type="checkbox" data-bind="canvas.showTitleGuide"> Show title-area guide (preview only)</label>
@@ -107,7 +110,19 @@
           </select>
         </label>
         <label class="check"><input type="checkbox" data-bind="sortByStart"> Sort activities by start date</label>
+        <div class="subhead">When there is too much to fit</div>
+        <label>
+          <select data-bind="canvas.overflow">
+            <option value="shrink">Shrink text to fit</option>
+            <option value="split">Split across slides or pages</option>
+          </select>
+        </label>
+        <label data-show="canvas.mode=auto">Page height limit (px, 0 = none) <input type="number" min="0" max="20000" step="10" data-bind="canvas.maxHeight"></label>
+        <label class="check" data-show="canvas.overflow=split"><input type="checkbox" data-bind="canvas.pageNumbers"> Page numbers (1 / 2)</label>
         <div id="fitInfo" class="hint"></div>
+        <div class="subhead">Size on the page</div>
+        <label>Width it will be placed at (cm) <input type="number" min="1" max="200" step="0.1" data-bind="canvas.printWidthCm"></label>
+        <div id="printInfo" class="hint"></div>
       </details>
 
       <!-- WORKSTREAMS -->
@@ -332,14 +347,16 @@
 
           <h2 id="help-presets">Presets <small>top bar</small></h2>
           <dl>
-            <dt>PowerPoint</dt><dd>A 16:9 image (1920×1080) with the top 15% left empty for the slide title. Rows are shared where possible and the layout shrinks or grows to fit the slide. Place it as a full-slide picture and type the title in PowerPoint's title box.</dd>
-            <dt>Detailed</dt><dd>One activity per row, dates on every bar; the image grows taller to fit everything. Good for appendices and documents.</dd>
+            <dt>PowerPoint</dt><dd>A full 16:9 slide (1920×1080, placed 33.9 cm wide) with the top 15% left empty for the slide title. Rows are shared where possible and the layout grows or shrinks to fit. Place it as a full-slide picture and type the title in PowerPoint's title box. For a very full plan, set <em>When there is too much to fit</em> to <em>Split across slides or pages</em>.</dd>
+            <dt>Word portrait</dt><dd>Sized for the full text width of an A4 portrait page with normal margins (15.9 cm). The height grows with the plan; if it would be taller than a page it is split onto further pages.</dd>
+            <dt>Word landscape</dt><dd>Fills the text area of an A4 landscape page (24.7 cm wide). Too much content is split onto further pages rather than shrinking the text.</dd>
+            <dt>Detailed</dt><dd>One activity per row, dates on every bar; the image grows taller to fit everything. Good for appendices.</dd>
             <dt>Custom</dt><dd>Selected automatically when you change any layout setting. Click a preset again to go back to its defaults.</dd>
           </dl>
 
           <h2 id="help-layout">Layout <small>Design tab</small></h2>
           <dl>
-            <dt>Canvas</dt><dd><em>16:9 slide</em> keeps a fixed slide shape. <em>Auto height</em> uses the width you set and grows as tall as needed.</dd>
+            <dt>Canvas, Width, Height</dt><dd><em>Fixed size</em> keeps an exact shape, such as a slide or a page. <em>Auto height</em> uses the width you set and grows as tall as needed.</dd>
             <dt>Title space</dt><dd>How much of the slide's top is kept free for the PowerPoint title. The dashed guide shows it in the preview but is never exported.</dd>
             <dt>Fit content to slide</dt><dd>Adjusts row height (and if needed text size) so everything fits. The note under the Layout section shows the sizes used.</dd>
             <dt>Include a title in the image</dt><dd>Writes a title into the image itself, for when you're not using a slide title.</dd>
@@ -348,6 +365,9 @@
             <dt>Workstream spacing, Margin</dt><dd>Gap between workstreams, and the empty border around the chart.</dd>
             <dt>Rows</dt><dd><em>Compact</em> lets activities share a row when they don't overlap (best for slides). <em>One activity per row</em> lists them like a classic Gantt.</dd>
             <dt>Sort activities by start date</dt><dd>Off keeps the order from your file.</dd>
+            <dt>When there is too much to fit</dt><dd><em>Shrink text to fit</em> keeps everything on one slide or page by reducing the text and row size. <em>Split across slides or pages</em> keeps the text readable and moves whole workstreams onto further pages instead, balanced so pages are about equally full. All pages share the same date range, text size and row height, so they line up when shown in turn. Each page gets a small number (1 / 2) unless you turn it off.</dd>
+            <dt>Page height limit</dt><dd>For <em>Auto height</em> with splitting: the tallest a page may be before the rest moves onto another page.</dd>
+            <dt>Width it will be placed at</dt><dd>How wide the picture will be in your slide or document. The note below it shows how big the text will come out in points, and the PNG resolution. Below about 7 pt, text is hard to read.</dd>
           </dl>
 
           <h2 id="help-workstreams">Workstreams <small>Design tab</small></h2>
@@ -390,9 +410,9 @@
           <h2 id="help-export">Exporting <small>top bar</small></h2>
           <dl>
             <dt>Scale</dt><dd>PNG size multiplier: 3× turns a 1920×1080 slide into 5760×3240 pixels, sharp on any projector.</dd>
-            <dt>Export PNG</dt><dd>Downloads a picture file. The dashed title guide is not included.</dd>
-            <dt>Export SVG</dt><dd>Downloads a vector file that stays sharp at any size. Recent PowerPoint versions can insert it and even convert it to editable shapes.</dd>
-            <dt>Copy</dt><dd>Copies the PNG to the clipboard so you can paste it straight into PowerPoint.</dd>
+            <dt>Export PNG</dt><dd>Downloads a picture file, one per page when the roadmap is split (numbered 1of2, 2of2 and so on). The dashed title guide is not included.</dd>
+            <dt>Export SVG</dt><dd>Downloads a vector file that stays sharp at any size, one per page when split. Recent PowerPoint and Word versions can insert it and even convert it to editable shapes.</dd>
+            <dt>Copy</dt><dd>Copies the PNG to the clipboard so you can paste it straight into PowerPoint or Word. When the roadmap is split, this copies the first page; each page in the preview has its own Copy button.</dd>
           </dl>
 
           <h2 id="help-trouble">Troubleshooting</h2>
@@ -400,7 +420,8 @@
             <dt>"Nothing could be plotted"</dt><dd>Open the <strong>Loaded data</strong> tab to see each row's status. Most often the dates are in a column that isn't mapped (fix under Column mapping), or the dates are only on subitems (set Subitems to <em>Always show</em>). <em>Copy these details</em> gives a summary you can share, with no item names.</dd>
             <dt>An item is missing</dt><dd>Find it in <strong>Loaded data</strong>: it may have no dates, be a hidden subitem, sit in a hidden workstream, or fall outside a custom date range.</dd>
             <dt>Dates are a month out</dt><dd>Switch <em>Ambiguous dates</em> between UK and US.</dd>
-            <dt>The slide is too crowded</dt><dd>Hide some workstreams, use compact rows, show milestones in the Key milestones row, or switch to the Detailed preset for an appendix.</dd>
+            <dt>The slide is too crowded</dt><dd>Set <em>When there is too much to fit</em> to <em>Split across slides or pages</em>, hide some workstreams, show milestones in the Key milestones row, or use the Detailed preset for an appendix.</dd>
+            <dt>Text too small in Word</dt><dd>Use a Word preset, and check <em>Width it will be placed at</em> matches how wide you insert the picture. Aim for 8 pt or more.</dd>
           </dl>
 
           <h2 id="help-privacy">Privacy</h2>

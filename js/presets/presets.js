@@ -30,14 +30,19 @@
   const DEFAULT_STYLE = {
     preset: 'powerpoint',
     canvas: {
-      mode: 'slide',          // 'slide' (fixed 16:9) | 'auto' (height grows with content)
-      width: 1920,            // px (slide mode always 1920x1080)
-      titleSpace: 15,         // % of slide height kept free for the PowerPoint slide title
+      mode: 'slide',          // 'slide' (fixed width x height: a slide or page) | 'auto' (height grows)
+      width: 1920,            // px
+      height: 1080,           // px (fixed canvas only)
+      titleSpace: 15,         // % of the height kept free for the PowerPoint slide title
       showTitleGuide: true,   // dashed guide in the preview only, never exported
       showTitle: false,       // render a title inside the reserved space
       title: '',
       padding: 48,
       fit: true,              // shrink/grow rows so everything fits on the slide
+      overflow: 'shrink',     // too much content: 'shrink' text to fit, or 'split' across pages
+      maxHeight: 0,           // px; page height limit for 'split' on an auto canvas (0 = none)
+      pageNumbers: true,      // "1 / 3" on split pages
+      printWidthCm: 33.87,    // width the image is placed at (for the text-size readout)
     },
     fontFamily: 'Segoe UI, Helvetica Neue, Arial, sans-serif',
     fontSize: 15,
@@ -94,14 +99,30 @@
   const list = [];
   function register(p) { list.push(p); }
 
+  // Each preset sets every canvas key, so switching presets never leaves one behind.
+  // Text sizes are chosen so labels land at about 8-9 pt at the size the image is placed.
   register({
     id: 'powerpoint',
     label: 'PowerPoint',
-    description: '16:9 slide, space reserved for the title, compact rows that fit the slide.',
+    description: 'Full 16:9 slide (33.9 cm wide) with space for the slide title. Rows fit the slide; very full plans can split across slides.',
     style: {
-      canvas: { mode: 'slide', titleSpace: 15, fit: true, padding: 48 },
-      fontSize: 15, rowHeight: 32, barThickness: 62, workstreamGap: 10, packing: 'compact',
-      workstream: { style: 'band', width: 230, fontSize: 15, stripes: true },
+      canvas: { mode: 'slide', width: 1920, height: 1080, titleSpace: 15, showTitleGuide: true, fit: true, padding: 48, overflow: 'shrink', maxHeight: 0, printWidthCm: 33.87 },
+      fontSize: 18, rowHeight: 36, barThickness: 62, workstreamGap: 10, packing: 'compact',
+      workstream: { style: 'band', width: 260, fontSize: 18, stripes: true },
+      labels: { activities: true, position: 'auto', dates: false, milestones: true, milestoneDates: true },
+      milestones: { show: true, placement: 'inline', size: 18 },
+      timescale: 'auto',
+    },
+  });
+
+  register({
+    id: 'word-portrait',
+    label: 'Word portrait',
+    description: 'Full text width of an A4 portrait page (15.9 cm). Height grows with the plan and splits onto further pages when taller than a page.',
+    style: {
+      canvas: { mode: 'auto', width: 1000, height: 1080, titleSpace: 0, showTitleGuide: false, fit: false, padding: 20, overflow: 'split', maxHeight: 1450, printWidthCm: 15.92 },
+      fontSize: 18, rowHeight: 32, barThickness: 60, workstreamGap: 8, packing: 'compact',
+      workstream: { style: 'band', width: 170, fontSize: 16, stripes: true },
       labels: { activities: true, position: 'auto', dates: false, milestones: true, milestoneDates: true },
       milestones: { show: true, placement: 'inline', size: 16 },
       timescale: 'auto',
@@ -109,15 +130,29 @@
   });
 
   register({
+    id: 'word-landscape',
+    label: 'Word landscape',
+    description: 'Fills the text area of an A4 landscape page (24.7 cm wide). Splits onto further pages rather than shrinking text.',
+    style: {
+      canvas: { mode: 'slide', width: 1550, height: 940, titleSpace: 0, showTitleGuide: false, fit: true, padding: 28, overflow: 'split', maxHeight: 0, printWidthCm: 24.7 },
+      fontSize: 18, rowHeight: 34, barThickness: 60, workstreamGap: 8, packing: 'compact',
+      workstream: { style: 'band', width: 210, fontSize: 17, stripes: true },
+      labels: { activities: true, position: 'auto', dates: false, milestones: true, milestoneDates: true },
+      milestones: { show: true, placement: 'inline', size: 17 },
+      timescale: 'auto',
+    },
+  });
+
+  register({
     id: 'detailed',
     label: 'Detailed',
-    description: 'One activity per row with dates; height grows to show everything.',
+    description: 'One activity per row with dates; height grows to show everything. For appendices.',
     style: {
-      canvas: { mode: 'auto', width: 1920, fit: false, padding: 40 },
-      fontSize: 13, rowHeight: 28, barThickness: 60, workstreamGap: 16, packing: 'single',
-      workstream: { style: 'band', width: 220, fontSize: 14, stripes: true },
+      canvas: { mode: 'auto', width: 1920, height: 1080, titleSpace: 0, showTitleGuide: false, fit: false, padding: 40, overflow: 'shrink', maxHeight: 0, printWidthCm: 33.87 },
+      fontSize: 15, rowHeight: 30, barThickness: 60, workstreamGap: 16, packing: 'single',
+      workstream: { style: 'band', width: 230, fontSize: 15, stripes: true },
       labels: { activities: true, position: 'auto', dates: true, milestones: true, milestoneDates: true },
-      milestones: { show: true, placement: 'inline', size: 14 },
+      milestones: { show: true, placement: 'inline', size: 15 },
       timescale: 'auto',
     },
   });

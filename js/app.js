@@ -103,14 +103,18 @@
     const warn = [];
     if (failed) renderDiagnostics();
     if (has) {
-      const r = RM.render.render(state.model, state.style);
-      $('#preview').innerHTML = r.svg;
+      const r = RM.render.renderPages(state.model, state.style);
+      lastRender = r;
+      renderPreview(r);
       warn.push(...r.warnings);
       const fit = $('#fitInfo');
-      if (state.style.canvas.mode === 'slide' && state.style.canvas.fit) {
-        fit.textContent = `Auto-fit in use: ${Math.round(r.layout.fontSize * 10) / 10}px text, ${Math.round(r.layout.rowHeight)}px rows.`;
-      } else fit.textContent = '';
-    }
+      const n = r.pages.length;
+      const parts = [];
+      if (state.style.canvas.mode === 'slide' && state.style.canvas.fit) parts.push(`Text ${Math.round(r.layout.fontSize * 10) / 10}px, rows ${Math.round(r.layout.rowHeight)}px.`);
+      if (n > 1) parts.push(`Split across ${n} ${pageWord().toLowerCase()}s.`);
+      fit.textContent = parts.join(' ');
+      updatePrintInfo();
+    } else lastRender = null;
     const w = $('#warnings');
     w.hidden = !warn.length;
     w.textContent = warn.join(' ');
@@ -118,7 +122,8 @@
     if (has) {
       const st = state.model.stats;
       const shown = state.model.workstreams.filter((ws) => !state.style.hidden[ws.name]).length;
-      $('#statusLine').textContent = `${state.fileName} · ${shown} of ${state.model.workstreams.length} workstreams · ${st.used} items (${st.milestones} milestones)`;
+      const n = lastRender ? lastRender.pages.length : 1;
+      $('#statusLine').textContent = `${state.fileName} · ${shown} of ${state.model.workstreams.length} workstreams · ${st.used} items (${st.milestones} milestones)` + (n > 1 ? ` · ${n} ${pageWord().toLowerCase()}s` : '');
       applyZoom();
     }
     updateDataCount();
@@ -156,11 +161,60 @@
     }
   }
 
+  /* ---------------------------------------------------------------- */
+  /* Preview of one or more pages                                      */
+  /* ---------------------------------------------------------------- */
+  let lastRender = null;
+
+  /** "Slide" for 16:9 fixed canvases, otherwise "Page". */
+  function pageWord() {
+    const c = state.style.canvas;
+    return c.mode === 'slide' && Math.abs(c.width / c.height - 16 / 9) < 0.05 ? 'Slide' : 'Page';
+  }
+
+  function renderPreview(r) {
+    const pv = $('#preview');
+    pv.innerHTML = '';
+    pv.classList.toggle('multi', r.pages.length > 1);
+    if (r.pages.length === 1) { pv.innerHTML = r.pages[0].svg; return; }
+    r.pages.forEach((pg, i) => {
+      const fig = document.createElement('figure');
+      fig.className = 'page';
+      const cap = document.createElement('figcaption');
+      const label = document.createElement('span');
+      label.textContent = `${pageWord()} ${i + 1} of ${r.pages.length}`;
+      const copy = document.createElement('button');
+      copy.textContent = 'Copy';
+      copy.title = `Copy ${pageWord().toLowerCase()} ${i + 1} as a picture`;
+      copy.addEventListener('click', () => copyPage(i));
+      cap.append(label, copy);
+      const holder = document.createElement('div');
+      holder.innerHTML = pg.svg; // generated SVG; all file text is escaped by the renderer
+      fig.append(cap, holder);
+      pv.appendChild(fig);
+    });
+  }
+
+  /** How large the text comes out where the image is placed, and the PNG resolution. */
+  function updatePrintInfo() {
+    const box = $('#printInfo');
+    const cm = +state.style.canvas.printWidthCm;
+    if (!lastRender || !(cm > 0)) { box.textContent = ''; return; }
+    const width = lastRender.pages[0].width;
+    const pt = lastRender.layout.fontSize * (cm / width) * 28.3465;
+    const scale = +$('#pngScale').value;
+    const dpi = Math.round((width * scale) / (cm / 2.54));
+    let msg = `Placed ${cm} cm wide, activity text is about ${pt.toFixed(1)} pt. PNG at ${scale}× is about ${dpi} dpi.`;
+    if (pt < 7) msg += ' Text this small may be hard to read: increase the font size or split across pages.';
+    box.textContent = msg;
+  }
+
   function applyZoom() {
     const pv = $('#preview');
     const z = $('#zoom').value;
     const svg = pv.querySelector('svg');
     if (!svg) return;
+    // Multi-page previews are a column of pages; zoom sets the column width
     if (z === 'fit') { pv.classList.remove('zoomed'); pv.style.width = ''; }
     else { pv.classList.add('zoomed'); pv.style.width = `${Math.round(svg.viewBox.baseVal.width * Number(z))}px`; }
   }
@@ -691,34 +745,50 @@
   /* ---------------------------------------------------------------- */
   /* Export                                                            */
   /* ---------------------------------------------------------------- */
-  function exportName(ext) {
+  function exportName(ext, i, n) {
     const base = (state.style.canvas.title || state.fileName || 'roadmap')
       .replace(/\.[a-z0-9]+$/i, '').replace(/[^a-z0-9\-_ ]+/gi, '').trim().replace(/\s+/g, '-').toLowerCase() || 'roadmap';
-    return `${base}-${state.style.preset}.${ext}`;
+    const page = n > 1 ? `-${i + 1}of${n}` : '';
+    return `${base}-${state.style.preset}${page}.${ext}`;
   }
 
   function initExport() {
-    const final = () => RM.render.render(state.model, state.style, { forExport: true });
-    $('#btnSvg').addEventListener('click', () => {
+    const final = () => RM.render.renderPages(state.model, state.style, { forExport: true });
+    const pause = (ms) => new Promise((res) => setTimeout(res, ms));
+    $('#btnSvg').addEventListener('click', async () => {
       const r = final();
-      RM.exporter.exportSVG(r.svg, exportName('svg'));
+      for (let i = 0; i < r.pages.length; i++) {
+        RM.exporter.exportSVG(r.pages[i].svg, exportName('svg', i, r.pages.length));
+        if (r.pages.length > 1) await pause(400); // browsers drop rapid back-to-back downloads
+      }
+      if (r.pages.length > 1) toast(`${r.pages.length} SVG files exported`);
     });
     $('#btnPng').addEventListener('click', async () => {
       const r = final();
       const scale = +$('#pngScale').value;
       try {
-        await RM.exporter.exportPNG(r.svg, r.width, r.height, scale, exportName('png'));
-        toast(`PNG exported at ${r.width * scale}×${r.height * scale}px`);
+        for (let i = 0; i < r.pages.length; i++) {
+          const pg = r.pages[i];
+          await RM.exporter.exportPNG(pg.svg, pg.width, pg.height, scale, exportName('png', i, r.pages.length));
+          if (r.pages.length > 1) await pause(400);
+        }
+        const pg = r.pages[0];
+        toast(r.pages.length > 1 ? `${r.pages.length} PNG files exported` : `PNG exported at ${pg.width * scale}×${pg.height * scale}px`);
       } catch (e) { toast('PNG export failed: ' + e.message, 5000); }
     });
-    $('#btnCopy').addEventListener('click', async () => {
-      const r = final();
-      try {
-        await RM.exporter.copyPNG(r.svg, r.width, r.height, +$('#pngScale').value);
-        toast('Copied. Paste into PowerPoint.');
-      } catch (e) { toast('Copy failed: ' + e.message + '. Use Export PNG instead.', 5000); }
-    });
+    $('#btnCopy').addEventListener('click', () => copyPage(0));
+    $('#pngScale').addEventListener('change', updatePrintInfo);
   }
+
+  async function copyPage(i) {
+    const r = RM.render.renderPages(state.model, state.style, { forExport: true });
+    const pg = r.pages[i];
+    try {
+      await RM.exporter.copyPNG(pg.svg, pg.width, pg.height, +$('#pngScale').value);
+      toast(r.pages.length > 1 ? `Copied ${pageWord().toLowerCase()} ${i + 1} of ${r.pages.length}. Use the Copy button on each ${pageWord().toLowerCase()} for the others.` : 'Copied. Paste into PowerPoint or Word.', 4000);
+    } catch (e) { toast('Copy failed: ' + e.message + '. Use Export PNG instead.', 5000); }
+  }
+
 
   /* ---------------------------------------------------------------- */
   /* Misc                                                              */

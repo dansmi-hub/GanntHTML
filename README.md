@@ -38,7 +38,9 @@ Everything detected can be overridden in the **Data → Column mapping** panel. 
 | Preset | Use it for |
 | --- | --- |
 | **PowerPoint** | A 1920×1080 (16:9) image with the top 15% kept free for the slide title. Rows share lanes where possible and the layout auto-fits to the slide: it grows rows to fill the space or shrinks text when there is a lot of content. Drop the PNG/SVG onto a full slide and type the title in PowerPoint's own title placeholder. |
-| **Detailed** | One activity per row with dates on each bar. The height grows to fit everything, which suits appendices, documents and handouts. |
+| **Word portrait** | Full text width of an A4 portrait page (15.9 cm). The height grows with the plan and splits onto further pages if it would be taller than a page. |
+| **Word landscape** | Fills the text area of an A4 landscape page (24.7 cm). Splits onto further pages rather than shrinking the text. |
+| **Detailed** | One activity per row with dates on each bar. The height grows to fit everything, which suits appendices and handouts. |
 | **Custom** | Any change to a layout control switches here, so you can always go back to a clean preset. |
 
 ## The interface
@@ -54,7 +56,13 @@ Everything detected can be overridden in the **Data → Column mapping** panel. 
 
 ## Controls
 
-- **Layout:** canvas (16:9 slide or auto height), title space, fit to slide, optional title inside the image, font, font size, row height, bar thickness, workstream spacing, margins, compact or one-per-row packing.
+- **Layout:**
+  - Canvas: fixed size (slide or page) or auto height, with width and height.
+  - Title space, fit to slide, and an optional title inside the image.
+  - Font, font size, row height, bar thickness, workstream spacing and margins.
+  - Compact or one-per-row packing.
+  - **When there is too much to fit:** shrink text, or **split across slides or pages**. Whole workstreams move to further pages, balanced so pages are about equally full, and every page shares the same date range, text size and row height so they line up. Pages are numbered "1 / 2".
+  - **Width it will be placed at:** tells you how big the text will come out in points, and the PNG resolution.
 - **Workstreams:** heading style (coloured band on the left with centred text, or a centred heading row), band width, heading size, tinted rows. Show, hide, reorder and recolour individual workstreams.
 - **Items with subitems:** a parent and its subitems are kept together as a group. A thin **summary line** with end ticks runs along the parent's row from the earliest to the latest subitem. A milestone parent sits on that line, so you can see which work leads up to it. **Group style** sets how the group is tied together: an outline, connector lines (tree), a side rail in the margin, a shaded band behind the rows, or none. See `docs/subitem-group-styles.png` for a comparison.
 - **Date range and timescale:** automatic or custom months; weeks, months or quarters (automatic by default). Plans shorter than about four months snap to whole weeks so short timelines use the full width.
