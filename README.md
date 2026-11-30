@@ -1,145 +1,142 @@
 # Roadmap Studio
 
-A small, fully local HTML app that turns **monday.com Excel/CSV exports** into clean, presentation-ready roadmap graphics.
+Turns monday.com board/Gantt exports (Excel or CSV) into roadmap images for slides and reports. It's a single static web page with no server, build step or login, and it runs entirely in the browser.
 
-- **No server, database, login or cloud.** Open `index.html` in a browser. That's it.
-- **Your data stays on your machine.** Files are parsed in the browser tab with a bundled copy of SheetJS. The page's Content-Security-Policy blocks all network requests (`connect-src 'none'`).
-- **Export** high-resolution PNG (up to 4×, i.e. 7680×4320 for a slide), SVG, or copy straight to the clipboard for pasting into PowerPoint.
+![Roadmap tab](docs/screenshots/roadmap.png)
 
-![Roadmap Studio](docs/screenshot.png)
+## Running it
 
-## Quick start
+Locally: open `index.html` in Chrome or Edge. That's it.
 
-1. Download or clone this repository.
-2. Double-click `index.html` (Chrome, Edge, Firefox or Safari).
-3. In monday.com, open your board or Gantt view and choose **Export → Export to Excel** (CSV works too).
-4. Drag the file onto the page, or click **Choose a file**.
-5. Pick a preset, adjust the look, then **Export PNG** / **Export SVG** / **Copy**.
+To mimic how Connect serves it (over http rather than from a file), serve the folder:
 
-You can try it without your own data: click **Load sample data**, or load one of the files in `samples/`. `samples/Example-Monday.com.xlsx` is a real (anonymised) monday.com export.
+```r
+servr::httd(".")          # from R, then open the address it prints
+```
 
-## What it detects automatically
+```bash
+python -m http.server 8000   # or this, then go to http://localhost:8000
+```
 
-| Roadmap element | How it is found |
-| --- | --- |
-| **Workstreams** | monday.com groups (the group title rows in a board export), or a column such as *Workstream, Group, Phase, Programme, Project, Team, Epic*. |
-| **Activities** | The *Name / Item / Task / Activity* column. |
-| **Dates** | monday.com *Timeline - Start* / *Timeline - End* columns (the usual Excel export), a combined *Timeline* column (`2025-01-06 - 2025-02-14`), or *Start* / *End / Due / Finish* columns. A single *Date* column is used when an item has no timeline. Excel serial dates (with or without date formatting), ISO, UK (`14/03/2025`), US and written dates (`14 Mar 2025`) are supported. |
-| **Milestones vs bars** | An item whose start and end are the **same day** (or that only has a single date) is drawn as a milestone ◆. Anything longer is an activity bar. You can also map a column containing "milestone" to flag items explicitly. |
-| **Status** | A *Status / RAG / Health* column, used for optional colour-by-status. |
-| **Subitems** | monday.com subitem blocks are recognised. *Auto* (the default) shows subitems only where the parent item has no dates of its own, and draws that parent as a summary bar spanning its subitems. *Always show* draws every subitem as a slimmer, lighter bar beneath its parent. *Hide* leaves them out. |
+To get data in, export from monday.com (board or Gantt view, Export to Excel, or CSV), then open the file or drag it onto the page. **Load sample data** loads a built-in example, and `samples/` has a real anonymised export (`Example-Monday.com.xlsx`) plus a flat CSV.
 
-When you load a file, the app tries **every sheet with every format** (monday.com board layout or a plain table) and keeps the combination that plots the most activities. Extra cover sheets, data starting in column B, a renamed *Name* column, Excel-saved files and CSV exports all load without changes.
+## Deploying to Posit Connect
 
-Everything detected can be overridden in the **Data → Column mapping** panel. **Preview of the data read** shows the first rows as the app understood them. Items without dates are skipped and counted in the file summary. If nothing can be plotted, the page explains why and offers a **Copy these details** button. It copies only column titles and a few date values, never activity names, so you can share it when reporting a problem.
+It goes up as static content, so there's no R process running behind it. You need `rsconnect` and a Connect account set up in RStudio (Tools > Global Options > Publishing).
+
+```r
+rsconnect::deployApp(
+  appDir = ".",
+  appPrimaryDoc = "index.html",
+  appFiles = c("index.html", "css", "js", "vendor", "samples/sample-data.js"),
+  appTitle = "Roadmap Studio"
+)
+```
+
+Then in Connect, restrict access to the right group, give it a short URL, and share the "open solo" link. Run the same command again to redeploy.
+
+## How it works
+
+The pipeline is file > sheets > adapter > flat table > column mapping > model > SVG > PNG/SVG export.
+
+- **Reading:** SheetJS (bundled in `vendor/`) reads the file. Date-formatted cells are turned into ISO strings straight away so nothing downstream has to guess.
+- **Adapters:** an adapter turns a sheet into a flat table. The monday.com adapter handles group title rows, repeated header rows and subitem blocks. The generic one handles any single-header table.
+- **Picking the best guess:** `loader.js` tries every sheet with every adapter and keeps whichever plots the most items. This is what makes odd exports (cover sheets, renamed columns, data starting in column B) load without fiddling.
+- **Column mapping:** `mapping.js` guesses columns from header names and the values in them. It also records what happened to every row (plotted, no dates, hidden subitem and so on), which the Loaded data tab shows.
+- **Rendering:** the renderer is a plain function, model + style in, SVG string out. Text is measured with a canvas, so decisions like "does the label fit inside the bar" match what's drawn. Splitting across slides happens here too (`renderPages`).
+- **Export:** PNG export draws the SVG onto a canvas in the browser.
+
+Rules worth knowing:
+
+- An item whose start and end are the same day is a milestone; anything longer is a bar.
+- Subitems are shown automatically only where the parent has no dates of its own. The parent is then drawn as a summary bar across them.
+- Labels inside a bar get black or white text, whichever reads better. Labels outside a bar always use the page text colour, so there's never white text on white.
+
+![Loaded data tab](docs/screenshots/loaded-data.png)
+
+## Layout
+
+```
+index.html                     page shell; scripts are plain <script> tags so file:// works
+css/app.css
+vendor/xlsx.full.min.js        SheetJS 0.18.5 (Apache-2.0)
+js/core/util.js                dates as day numbers (no time zone issues), colours/contrast, text measuring
+js/core/reader.js              File > [{name, rows}]
+js/core/mapping.js             column guessing, model builder, per-row outcomes
+js/core/loader.js              tries every sheet x adapter
+js/adapters/registry.js
+js/adapters/monday-board.js
+js/adapters/generic-table.js
+js/presets/presets.js          default style, presets, palettes, status colours
+js/render/roadmap-svg.js       layout + SVG, page splitting
+js/export/exporter.js          SVG/PNG/clipboard
+js/app.js                      UI wiring, tabs, Loaded data table, help links
+samples/                       built-in sample + example files
+tests/                         parser tests, browser smoke test, export-variant fixtures
+docs/                          SECURITY.md, IDEAS.md, screenshots
+```
+
+Everything hangs off one global (`window.RM`) rather than ES modules, because browsers block modules on `file://`. Keep it that way unless the local double-click use goes away.
 
 ## Presets
 
-| Preset | Use it for |
-| --- | --- |
-| **PowerPoint** | A 1920×1080 (16:9) image with the top 15% kept free for the slide title. Rows share lanes where possible and the layout auto-fits to the slide: it grows rows to fill the space or shrinks text when there is a lot of content. Drop the PNG/SVG onto a full slide and type the title in PowerPoint's own title placeholder. |
-| **Word portrait** | Full text width of an A4 portrait page (15.9 cm). The height grows with the plan and splits onto further pages if it would be taller than a page. |
-| **Word landscape** | Fills the text area of an A4 landscape page (24.7 cm). Splits onto further pages rather than shrinking the text. |
-| **Detailed** | One activity per row with dates on each bar. The height grows to fit everything, which suits appendices and handouts. |
-| **Custom** | Any change to a layout control switches here, so you can always go back to a clean preset. |
+PowerPoint, Word portrait, Word landscape, Detailed and Custom. Each preset sets every canvas key so switching doesn't leave settings behind. Text sizes are chosen to land at about 8-9 pt where the image is placed. The "Width it will be placed at" readout under Layout shows the real point size and PNG dpi.
 
-## The interface
+| Preset | Canvas | Placed at |
+| --- | --- | --- |
+| PowerPoint | 1920 x 1080 fixed, top 15% left for the slide title | 33.9 cm (full slide) |
+| Word portrait | 1000 wide, auto height, splits at 1450 | 15.9 cm (A4 text width) |
+| Word landscape | 1550 x 940 fixed, splits | 24.7 cm (A4 landscape text width) |
+| Detailed | 1920 wide, auto height, one row per item | 33.9 cm |
 
-- **Top bar:** Open file, the presets, and the export buttons.
-- **Sidebar:**
-  - **Data setup:** load a file, check the column mapping, date format and subitems.
-  - **Design:** everything about the look. Each section has a **?** that opens its Help entry, and hovering a control explains it.
-- **Main tabs:**
-  - **Roadmap:** the live chart, with zoom and a status line.
-  - **Loaded data:** every row from your file and what happened to it (bar, milestone, summary, no dates, subitem hidden, workstream hidden, outside the date range), with search, filters and an option to show all columns.
-  - **Help:** a guide to every control, plus troubleshooting.
+Changing any layout control flips the preset to Custom.
 
-## Controls
+When a plan is too big, "Split across slides or pages" moves whole workstreams onto extra pages. Pages are balanced, and all of them share the date range, text size and row height.
 
-- **Layout:**
-  - Canvas: fixed size (slide or page) or auto height, with width and height.
-  - Title space, fit to slide, and an optional title inside the image.
-  - Font, font size, row height, bar thickness, workstream spacing and margins.
-  - Compact or one-per-row packing.
-  - **When there is too much to fit:** shrink text, or **split across slides or pages**. Whole workstreams move to further pages, balanced so pages are about equally full, and every page shares the same date range, text size and row height so they line up. Pages are numbered "1 / 2".
-  - **Width it will be placed at:** tells you how big the text will come out in points, and the PNG resolution.
-- **Workstreams:** heading style (coloured band on the left with centred text, or a centred heading row), band width, heading size, tinted rows. Show, hide, reorder and recolour individual workstreams.
-- **Items with subitems:** a parent and its subitems are kept together as a group. A thin **summary line** with end ticks runs along the parent's row from the earliest to the latest subitem. A milestone parent sits on that line, so you can see which work leads up to it. **Group style** sets how the group is tied together: an outline, connector lines (tree), a side rail in the margin, a shaded band behind the rows, or none. See `docs/subitem-group-styles.png` for a comparison.
-- **Date range and timescale:** automatic or custom months; weeks, months or quarters (automatic by default). Plans shorter than about four months snap to whole weeks so short timelines use the full width.
-- **Labels:** activity labels on or off, position (*Auto* puts the label inside when it fits and beside the bar when it doesn't; you can also choose *Always beside* or *Always inside*), dates on activities and milestones.
-- **Milestones:** show or hide, inline or a *Key milestones* row at the top, size, colour.
-- **Today marker:** show or hide, label, colour, date override.
-- **Colours:** palettes (Executive, Muted, Vibrant, Ocean, Slate), colour by status with a legend, background, text and gridline colours.
+![Split across two slides](docs/screenshots/split-slides.png)
 
-Layout and colour preferences are remembered in your browser's local storage. Nothing from your file is stored there, including the title, workstream names and per-workstream colours. **Reset all settings** clears the saved preferences.
+## Extending
 
-### Label readability
-
-Labels inside a bar get black or white text, whichever contrasts more with that bar. Labels that don't fit go beside the bar in the page text colour. They move to the left of the bar near the right edge, and are truncated only as a last resort. If you pick a text colour that wouldn't show up on your background, the app switches to one that does. You never get white text on a white background.
-
-## Project structure
-
-```
-index.html                 App shell; scripts load as plain <script> tags so file:// works
-css/app.css                UI styling
-vendor/xlsx.full.min.js    SheetJS (bundled, Apache-2.0; see vendor/xlsx.LICENSE)
-js/core/util.js            Dates (time-zone-safe day numbers), colours/contrast, text measuring
-js/core/reader.js          File → sheets (array of rows) via SheetJS
-js/core/mapping.js         Column auto-detection and the roadmap model builder
-js/core/loader.js          Tries every sheet x adapter and keeps the best result
-js/adapters/registry.js    Export-format adapter registry
-js/adapters/monday-board.js  monday.com board/Gantt export (groups, repeated headers, subitems)
-js/adapters/generic-table.js Any single-header table (CSV lists, other tools)
-js/presets/presets.js      Default style, presets, palettes, status colours
-js/render/roadmap-svg.js   Layout and SVG rendering (pure: model + style → SVG string)
-js/export/exporter.js      SVG / PNG / clipboard export
-js/app.js                  UI wiring
-samples/                   Sample data (built-in, .xlsx and .csv)
-tests/                     Parser unit tests and a headless smoke test
-```
-
-The data flow: **file → sheets → adapter → flat table → column mapping → model → SVG → export.**
-
-### Adding a new export format
-
-Create `js/adapters/my-format.js` and include it in `index.html` after `registry.js`:
+New export format: add `js/adapters/<name>.js`, include it in `index.html` after `registry.js`, and register it:
 
 ```js
 RM.adapters.register({
   id: 'my-format',
   label: 'My tool export',
-  detect(rows) { return /* 0..1 confidence */ 0; },
+  detect(rows) { return 0; },            // 0..1 confidence
   toTable(rows) {
-    return { columns: [...], rows: [{ __group: 'Workstream', Name: '...', Timeline: '...' }], meta: { title: null, groupsDetected: true } };
+    return { columns: [/* ... */], rows: [/* { __group, Name, Timeline, ... } */], meta: { title: null, groupsDetected: true } };
   },
 });
 ```
 
-The adapter with the highest `detect` score is used, and users can override the choice in the **Format** drop-down.
+The loader picks it up automatically, and it shows in the Format drop-down.
 
-### Adding a styling preset
+New preset: call `RM.presets.register({ id, label, description, style })` with a partial style, and set every `canvas` key. It appears in the preset bar.
 
-Add a `RM.presets.register({ id, label, description, style: { ...partial style... } })` call (see `js/presets/presets.js` for all keys). It appears in the preset bar automatically.
+## Tests
 
-## Development
-
-There's no build step. To run the checks:
+There's no build. These need Node, and the smoke test also needs Playwright.
 
 ```bash
-node tests/parse.test.js          # parser / detection unit tests (Node only), incl. export variants
-node tests/make-fixtures.js       # regenerate the export-variant fixtures in tests/fixtures/
-node tests/smoke.js               # headless browser test (needs Playwright installed)
+node tests/parse.test.js      # date parsing, detection, mapping, export variants
+node tests/make-fixtures.js   # regenerate tests/fixtures/
+node tests/smoke.js [outDir]  # opens index.html headless, runs through everything, exports
 ```
 
-The smoke test opens `index.html` from disk, loads every sample, renders each preset, and exports PNG and SVG. It fails if the page makes any network request.
+The smoke test fails if the page makes any network request, stores anything from the file in local storage, or accepts tampered settings. It also covers the tabs, splitting and the export filenames. Screenshots go to `tests/output/`, which is git-ignored.
 
-### SheetJS version
+## Security and privacy
 
-`vendor/xlsx.full.min.js` is the official SheetJS Community Edition **0.18.5** from npm. SheetJS now publishes newer releases (0.20.x) only on `cdn.sheetjs.com`. To upgrade, download `xlsx.full.min.js` from there and replace the vendored file, since the API is the same. 0.18.5 has published advisories that only matter when parsing untrusted, maliciously crafted files. Here you open your own exports locally, so the risk is low, but upgrading is still recommended.
+- Files are read in the browser and never sent anywhere.
+- The CSP in `index.html` blocks all network requests (`connect-src 'none'`). Don't loosen it without a reason. Note that it would break Shiny if the page was ever embedded directly; use an iframe.
+- Local storage only holds layout/colour preferences, never names or titles from the file. Saved values are validated on load.
+- Full write-up: `docs/SECURITY.md`.
 
-## Privacy
+## Known issues / to do
 
-- Nothing is uploaded: files are read with the browser's `FileReader` and processed in memory.
-- The page's CSP blocks `fetch`/XHR/WebSocket (`connect-src 'none'`) and external scripts.
-- Only layout and colour preferences are saved in local storage. Nothing from your file is stored, including the title and workstream names. Saved values are validated when loaded, so tampered storage can't inject content into the page.
-- A security review is in `docs/SECURITY.md`.
+- SheetJS is 0.18.5 because that's the last version on npm. It has two advisories, both needing a deliberately crafted malicious file. To upgrade, drop `xlsx.full.min.js` from cdn.sheetjs.com (0.20.x) into `vendor/` and re-run the tests.
+- It's only been tested in Chromium. Firefox and Safari should be fine but haven't been checked.
+- A single workstream too tall for a page on its own isn't split mid-workstream; its page shrinks the text instead and the app warns you.
+- Per-workstream colours and ordering don't persist between sessions. That's deliberate, so names never get stored, and saved view files would fix it.
+- Ideas for later, like an editable PowerPoint export, are in `docs/IDEAS.md`.
