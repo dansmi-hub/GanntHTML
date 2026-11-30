@@ -87,9 +87,9 @@ PowerPoint, Word portrait, Word landscape, Detailed and Custom. Each preset sets
 | PowerPoint | 1920 x 1080 fixed, top 15% left for the slide title | 33.9 cm (full slide) |
 | Word portrait | 1000 wide, auto height, splits at 1450 | 15.9 cm (A4 text width) |
 | Word landscape | 1550 x 940 fixed, splits | 24.7 cm (A4 landscape text width) |
-| Detailed | 1920 wide, auto height, one row per item | 33.9 cm |
+| Detailed | 1920 wide, auto height, dates on every label | 33.9 cm |
 
-Changing any layout control flips the preset to Custom.
+All presets put one activity per row, in date order within each workstream, so you can read the progression down the lane. Compact rows (activities sharing a row) is an option under Layout for fitting more on a slide. Changing any layout control flips the preset to Custom.
 
 When a plan is too big, "Split across slides or pages" moves whole workstreams onto extra pages. Pages are balanced, and all of them share the date range, text size and row height.
 

@@ -49,7 +49,7 @@
     rowHeight: 32,
     barThickness: 62,         // % of row height
     workstreamGap: 10,
-    packing: 'compact',       // 'compact' | 'single'
+    packing: 'single',        // 'single' (one activity per row, date order) | 'compact'
     sortByStart: true,
     workstream: {
       style: 'band',          // 'band' (left column) | 'header' (row above)
@@ -104,10 +104,10 @@
   register({
     id: 'powerpoint',
     label: 'PowerPoint',
-    description: 'Full 16:9 slide (33.9 cm wide) with space for the slide title. Rows fit the slide; very full plans can split across slides.',
+    description: 'Full 16:9 slide (33.9 cm wide) with space for the slide title. One activity per row in date order, sized to fit the slide; very full plans can split across slides.',
     style: {
       canvas: { mode: 'slide', width: 1920, height: 1080, titleSpace: 15, showTitleGuide: true, fit: true, padding: 48, overflow: 'shrink', maxHeight: 0, printWidthCm: 33.87 },
-      fontSize: 18, rowHeight: 36, barThickness: 62, workstreamGap: 10, packing: 'compact',
+      fontSize: 18, rowHeight: 36, barThickness: 62, workstreamGap: 10, packing: 'single',
       workstream: { style: 'band', width: 260, fontSize: 18, stripes: true },
       labels: { activities: true, position: 'auto', dates: false, milestones: true, milestoneDates: true },
       milestones: { show: true, placement: 'inline', size: 18 },
@@ -121,7 +121,7 @@
     description: 'Full text width of an A4 portrait page (15.9 cm). Height grows with the plan and splits onto further pages when taller than a page.',
     style: {
       canvas: { mode: 'auto', width: 1000, height: 1080, titleSpace: 0, showTitleGuide: false, fit: false, padding: 20, overflow: 'split', maxHeight: 1450, printWidthCm: 15.92 },
-      fontSize: 18, rowHeight: 32, barThickness: 60, workstreamGap: 8, packing: 'compact',
+      fontSize: 18, rowHeight: 32, barThickness: 60, workstreamGap: 8, packing: 'single',
       workstream: { style: 'band', width: 170, fontSize: 16, stripes: true },
       labels: { activities: true, position: 'auto', dates: false, milestones: true, milestoneDates: true },
       milestones: { show: true, placement: 'inline', size: 16 },
@@ -135,7 +135,7 @@
     description: 'Fills the text area of an A4 landscape page (24.7 cm wide). Splits onto further pages rather than shrinking text.',
     style: {
       canvas: { mode: 'slide', width: 1550, height: 940, titleSpace: 0, showTitleGuide: false, fit: true, padding: 28, overflow: 'split', maxHeight: 0, printWidthCm: 24.7 },
-      fontSize: 18, rowHeight: 34, barThickness: 60, workstreamGap: 8, packing: 'compact',
+      fontSize: 18, rowHeight: 34, barThickness: 60, workstreamGap: 8, packing: 'single',
       workstream: { style: 'band', width: 210, fontSize: 17, stripes: true },
       labels: { activities: true, position: 'auto', dates: false, milestones: true, milestoneDates: true },
       milestones: { show: true, placement: 'inline', size: 17 },

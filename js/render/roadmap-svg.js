@@ -451,6 +451,10 @@
     const lanesTop = (b) => b.y + b.headerH + L.innerPad + (b.h - b.headerH - L.innerPad * 2 - b.lanes * L.rowH) / 2;
     const rowBgOf = (b) => (style.workstream.stripes ? U.mix(b.colour, bg, b.isKey ? 0.95 : 0.92) : bg);
     const groupBandFill = (b, c) => U.mix(c, rowBgOf(b), 0.84);
+    const outlineBox = (f) => {
+      const pad = Math.max(4, fs * 0.4);
+      return { xa: Math.max(f.spanL - pad, L.x0 - 4), xb: Math.min(f.spanR + pad, L.x1 + 4) };
+    };
 
     out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${U.esc(family)}">`);
     out.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="${bg}"/>`);
@@ -527,10 +531,9 @@
         const y0 = lanesTop(b) + f.lane * L.rowH, h = f.lanes * L.rowH;
         const fc = f.parent.wsColour;
         if (gstyle === 'outline') {
-          // Hug the group's dates (first to last bar or milestone); longer labels run past the edge
-          const pad = Math.max(4, fs * 0.4);
-          const xa = Math.max(f.spanL - pad, L.x0 - 4), xb = Math.min(f.spanR + pad, L.x1 + 4);
-          out.push(`<rect x="${f1(xa)}" y="${f1(y0 + L.rowH * 0.08)}" width="${f1(xb - xa)}" height="${f1(h - L.rowH * 0.16)}" rx="${f1(Math.min(6, L.rowH * 0.25))}" fill="none" stroke="${U.mix(fc, bg, 0.55)}" stroke-width="1"/>`);
+          // White panel hugging the group's dates (first to last bar or milestone); longer labels run past the edge
+          const { xa, xb } = outlineBox(f);
+          out.push(`<rect x="${f1(xa)}" y="${f1(y0 + L.rowH * 0.08)}" width="${f1(xb - xa)}" height="${f1(h - L.rowH * 0.16)}" rx="${f1(Math.min(6, L.rowH * 0.25))}" fill="${bg}" stroke="${U.mix(fc, bg, 0.55)}" stroke-width="1"/>`);
         } else if (gstyle === 'band') {
           const xa = L.band ? L.x0 - 6 : L.x0;
           out.push(`<rect x="${f1(xa)}" y="${f1(y0 + L.rowH * 0.04)}" width="${f1(L.x1 - xa)}" height="${f1(h - L.rowH * 0.08)}" rx="4" fill="${groupBandFill(b, fc)}"/>`);
@@ -576,21 +579,34 @@
     const legend = new Map();
     // Labels beside a bar sit on a small backing panel in the row colour, so gridlines
     // and the today marker never run through the text.
-    const backedLabel = (lbl, cy, rowBg) => {
+    // `panel` = {xa, xb, fill} when the label sits in a group panel: the part of the backing
+    // inside the panel takes the panel's colour, any part running past its edge the row's.
+    const backedLabel = (lbl, cy, rowBg, panel) => {
       const tw = U.textWidth(lbl.text, lfs, family, 500);
       const x = lbl.anchor === 'end' ? lbl.x - tw - 2 : lbl.x - 2;
-      out.push(`<rect x="${f1(x)}" y="${f1(cy - lfs * 0.62)}" width="${f1(tw + 4)}" height="${f1(lfs * 1.24)}" fill="${rowBg}"/>`);
+      const y = f1(cy - lfs * 0.62), hgt = f1(lfs * 1.24);
+      const seg = (a, b2, fill) => { if (b2 - a > 0.1) out.push(`<rect x="${f1(a)}" y="${y}" width="${f1(b2 - a)}" height="${hgt}" fill="${fill}"/>`); };
+      if (panel) {
+        const end = x + tw + 4;
+        seg(x, Math.min(end, panel.xa), rowBg);
+        seg(Math.max(x, panel.xa), Math.min(end, panel.xb), panel.fill);
+        seg(Math.max(x, panel.xb), end, rowBg);
+      } else seg(x, x + tw + 4, rowBg);
       out.push(text(lbl.x, base(cy), lbl.text, { 'font-size': f1(lfs), 'font-weight': 500, fill: ink, 'text-anchor': lbl.anchor }));
     };
     for (const b of L.blocks) {
       const rowBg = rowBgOf(b);
       const laneY = (lane) => lanesTop(b) + lane * L.rowH;
       const labelBg = new Map(); // item id -> colour behind its label
+      const labelPanel = new Map(); // item id -> white group panel it sits in (outline style)
       // Group panels (parent + subitems) and summary lines, drawn under the bars
       for (const f of b.families || []) {
         if (gstyle === 'band') {
           const fill = groupBandFill(b, f.parent.wsColour);
           [f.parent].concat(f.children).forEach((m) => labelBg.set(m.id, fill));
+        } else if (gstyle === 'outline') {
+          const box = Object.assign({ fill: bg }, outlineBox(f));
+          [f.parent].concat(f.children).forEach((m) => labelPanel.set(m.id, box));
         }
         if (gstyle === 'connectors') {
           // Tree lines: a trunk from the parent's row down to the last subitem, an elbow into each
@@ -622,6 +638,7 @@
         const g = it.g;
         const cy = laneY(g.lane) + L.rowH / 2;
         const lblBg = labelBg.get(it.id) || rowBg;
+        const lblPanel = labelPanel.get(it.id);
         let colour = it.wsColour;
         if (style.colours.byStatus && !it.milestone) {
           const sc = statusColour(it.status);
@@ -634,7 +651,7 @@
           if (U.contrastRatio(mc, bg) < 2) mc = ink; // never let a diamond vanish into the background
           const s = g.size / 2;
           out.push(`<path d="M${f1(g.cx)} ${f1(cy - s)} L${f1(g.cx + s)} ${f1(cy)} L${f1(g.cx)} ${f1(cy + s)} L${f1(g.cx - s)} ${f1(cy)} Z" fill="${mc}" stroke="${bg}" stroke-width="1.5"/>`);
-          if (g.label) backedLabel(g.label, cy, lblBg);
+          if (g.label) backedLabel(g.label, cy, lblBg, lblPanel);
           continue;
         }
 
@@ -647,7 +664,7 @@
           // Inside: contrast against the bar. Outside: page ink colour, never white-on-white.
           if (g.label.inside) {
             out.push(text(g.label.x, base(cy), g.label.text, { 'font-size': f1(lfs), 'font-weight': 500, fill: U.readableOn(colour, '#111827', '#FFFFFF'), 'text-anchor': g.label.anchor }));
-          } else backedLabel(g.label, cy, lblBg);
+          } else backedLabel(g.label, cy, lblBg, lblPanel);
         }
       }
     }
